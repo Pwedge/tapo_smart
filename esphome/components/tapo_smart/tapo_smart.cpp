@@ -14,6 +14,8 @@ namespace esphome {
     static const char *TAG = "tapo_smart.component";
     static const uint8_t preamble[2] = {0x5a, 0x5a};
     
+    
+#if 0
     typedef struct frame_header_s {
       uint8_t preamble[2];  /* Should always be 0x5a 0x5a */     
       uint8_t source;       /* 0=RTL8710CF, 1=CMS8S5880, 2=Broadcast */
@@ -25,7 +27,7 @@ namespace esphome {
     typedef struct frame_footer_s {
       uint8_t crc16[2];     /* All previous bytes except for preamble bytes.  https://www.crccalc.com/?crc=123456789&method=CRC-16/MODBUS&datatype=hex&outtype=hex (Poly=0x8005, Init=0xffff, RefIn=true, RefOut=true, XorOut=0x0) */
     } frame_footer_t;
-    
+#endif
     
     uint16_t TapoSmart::calc_crc16_(const uint8_t *data, size_t len) {
       const uint16_t  poly = 0xa001;
@@ -89,7 +91,7 @@ namespace esphome {
     
     error_t TapoSmart::message_rx_(uint8_t *rx_msg, uint8_t rx_msg_len, uint16_t timeout_ms)
     {
-      const int8_t  timeout_ms_def = 5;
+      const int8_t  timeout_ms_def = 10;
       
       uint32_t      start_ts;
       uint8_t       rx_cnt;
@@ -169,6 +171,11 @@ namespace esphome {
     
     error_t TapoSmart::set_dimmer_(float dimmer_val)
     {
+      /* NOTE: Captures from the original firmware show a ~32ms delay between messages transmitted from the RTL. 
+         The response from the CMS is near instantaneous.  Suspect that the transmit buffer in the RTL is scheduled 
+         using a 30Hz interrupt, and simple delays below are used to match that.  If these delays are reduced, the CMS 
+         has been observed to get into a bad state and respond with junk, so it seems that the CMS depends on this 
+         message pacing to some extent */
       const uint16_t  pwm_clamp = 128;
       
       float           range;
@@ -208,7 +215,7 @@ namespace esphome {
         ESP_LOGE(TAG, "Received unexpected response to dimmer set message (%d)", err_val);
         return err_val;
       }
-      delayMicroseconds(5000);
+      delayMicroseconds(33333);
       
       led_msg[8] = num_led;
       this->message_tx_(led_msg, sizeof(led_msg), true, true);
@@ -217,7 +224,7 @@ namespace esphome {
         ESP_LOGE(TAG, "Received unexpected response to LED set message (%d)", err_val);
         return err_val;
       }
-      delayMicroseconds(50000);
+      delayMicroseconds(33333);
       
       this->dimmer_val_handled_ = dimmer_val;
       
@@ -238,6 +245,7 @@ namespace esphome {
         ESP_LOGE(TAG, "Received unexpected response to status request message (%d)", err_val);
         return err_val;
       }
+      delayMicroseconds(33333);
       
       this->temperature_ = (rx_msg[9] << 8) | rx_msg[10];
       ESP_LOGV(TAG, "Temperature is now 0x%04x", this->temperature_);
@@ -245,6 +253,7 @@ namespace esphome {
       return no_error;
     }
     
+#if 0
     void TapoSmart::bad_state_check_()
     {
       /* 
@@ -265,6 +274,7 @@ namespace esphome {
         App.safe_reboot();
       }
     }
+#endif
     
     void TapoSmart::setup() {
       /* 
@@ -338,6 +348,7 @@ namespace esphome {
           return;
         }
       }
+      delayMicroseconds(100000);
       
       {
         ESP_LOGV(TAG, "Received unicast hello from CMS.  Transmitting set dimmer range from RTL");
@@ -351,6 +362,7 @@ namespace esphome {
           return;
         }
       }
+      delayMicroseconds(100000);
       
       {
         ESP_LOGV(TAG, "Received dimmer range acknowledge from CMS.  Transmitting set minimum dimmer value from RTL");
@@ -364,6 +376,7 @@ namespace esphome {
           return;
         }
       }
+      delayMicroseconds(100000);
       
       {
         ESP_LOGV(TAG, "Received dimmer range acknowledge from CMS.  Transmitting set number of LEDs from RTL");
@@ -377,6 +390,7 @@ namespace esphome {
           return;
         }
       }
+      delayMicroseconds(100000);
       
       ESP_LOGI(TAG, "CMS initialization complete");
       this->init_complete_ = true;
@@ -409,10 +423,10 @@ namespace esphome {
       if (!this->status_has_error() && !at_target) {
         ESP_LOGV(TAG, "Dimmer values don't match.  Setting new target dimmer value");
         this->set_dimmer_(this->dimmer_val_target_);
-      } else if (poll_ts > status_poll_ms + this->status_ts_prev_) {
+      } else if (poll_ts > this->status_ts_next_) {
         ESP_LOGV(TAG, "Performing status update");
         this->get_status_();
-        this->status_ts_prev_ = poll_ts;
+        this->status_ts_next_ = poll_ts + status_poll_ms;
       }
       
       if (!this->status_has_error() && this->temperature_ > 0 && this->temperature_ < overtemp_encoded) {
@@ -425,7 +439,7 @@ namespace esphome {
       }
       
       //ESP_LOGV(TAG, "Performing bad state check");
-      this->bad_state_check_();
+      //this->bad_state_check_();
       
       return;
     }

@@ -54,12 +54,13 @@ namespace esphome {
         void bad_state_check_();
         
         bool init_complete_{false};
-        uint32_t status_ts_prev_{0};
+        uint32_t status_ts_next_{0};
         float dimmer_val_target_{0.0};
         float dimmer_val_handled_{0.0};
         uint16_t temperature_{0};
         uint8_t error_count_{0};
         HighFrequencyLoopRequester high_freq_;
+        bool busy_{false};
     };
   }  // namespace tapo_smart
 }  // namespace esphome
