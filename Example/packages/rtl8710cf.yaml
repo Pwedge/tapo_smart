@@ -2,4 +2,9 @@ rtl87xx:
   board: generic-rtl8720cf-2mb-992k
   framework:
     version: 1.14.0
+    # Finally!  A fix for the UART issue!  FIXME: Remove this and bump the version number above once the PR makes it into mainline libretiny
+    # https://github.com/libretiny-eu/libretiny/issues/154
+    # https://github.com/libretiny-eu/libretiny/pull/432
+    # https://github.com/AndrewDemsDS/libretiny/commit/e1621ef40cd83a05d6ea9a28cfc973d4d7e25a3f
+    source: https://github.com/AndrewDemsDS/libretiny.git#fix/serial-ringbuffer-isr
 
